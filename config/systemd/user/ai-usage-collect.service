@@ -1,0 +1,14 @@
+[Unit]
+Description=Collect Claude Code AI usage into ~/.local/state/ai-usage
+Documentation=file://%h/.config/waybar/scripts/ai-usage-collect.sh
+
+[Service]
+Type=oneshot
+# a wedged run must never hold .collect.lock forever (2026-08-30 incident:
+# a curl hung past its own --max-time at boot and froze the pill for hours).
+# 45 s, not 25: a run may also wait for `claude auth status` to renew the token.
+TimeoutStartSec=45
+Nice=10
+ExecStart=%h/.config/waybar/scripts/ai-usage-collect.sh
+# refresh the Waybar module (SIGRTMIN+9) once the cache is updated
+ExecStartPost=-/usr/bin/pkill -RTMIN+9 waybar

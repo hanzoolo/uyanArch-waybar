@@ -1,0 +1,508 @@
+/* Waybar — one centre island (2026-12-09; before that the same day: one
+ * island per group; before that, 2026-08-30: a flat bar with capsule groups).
+ *
+ * There is no bar surface: the window is transparent. Everything sits in ONE
+ * rounded island in the middle (in the Pill look the bar window itself is the pill), sections
+ * separated by spacing only. Tray / alerts / drawer move into the Quick
+ * Settings card; privacy + mic appear at the island's end only while active:
+ *
+ *        ( ws  media  ai  time  pomodoro  RAM FAN TEMP  controls  [mic] )
+ *
+ * SYSTEM is status-only (no hover highlight); every other section gets a
+ * light hover pill on the island ground.
+ */
+
+/* GEOMETRY per look / size (font size, margins, paddings, radii, the pill's
+   outer spacers) is GENERATED into look.css by scripts/bar-look.py from
+   Settings > Waybar. Its selectors start with `window#waybar`, so they outrank
+   the same rules below; the geometry values left in this file are only the
+   fallback "Medium pill". Colours live here, per look. */
+@import url("look.css");
+
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 14px;          /* "Medium" (2026-12-09; was 13) */
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+}
+
+/* FLOATING ISLANDS (2026-12-09): the bar window itself is fully transparent
+   (no strip, no hairline). Every group is its own island with a solid,
+   blurred ground (Hyprland layerrule `waybar` blur + ignore_alpha), so the
+   wallpaper shows in the gaps between them. The bar is 40px tall and each
+   island 28px, leaving a 6px float off the screen edge. */
+window#waybar {
+  background: transparent;
+  border: none;
+  color: #e6e6e6;
+}
+
+.modules-left  { margin-left: 6px; }
+.modules-right { margin-right: 6px; }
+
+/* === EMPTY BAR SPACE ================================================
+   custom/spacer-l / -r fill the two gaps so a click on "nothing" has
+   something to land on (double-click = move the bar top <-> bottom, see
+   config.jsonc). They must look like nothing at all — and `color` matters:
+   the label is a long run of spaces that Waybar ellipsizes down to the gap,
+   so a visible colour would paint a stray "…" in the middle of the bar. */
+#custom-spacer-l,
+#custom-spacer-r {
+  color: transparent;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  min-width: 370px;       /* S: fixes where the pill starts/ends (symmetric pill, 2026-12-09) */
+}
+#custom-spacer-l:hover,
+#custom-spacer-r:hover { background: transparent; }
+
+/* === bare modules (no ground of their own) ========================== */
+#clock,
+#mpris,
+#custom-ai,
+#custom-fan,
+#custom-ram,
+#custom-temp,
+#backlight,
+#network,
+#bluetooth,
+#custom-audio,
+#custom-drawer,
+#tray,
+#custom-headset,
+#custom-bt,
+#custom-nightlight,
+#custom-alerts,
+#custom-mic,
+#privacy,
+#custom-power {
+  background: transparent;
+  color: #e6e6e6;
+  padding: 0 7px;
+  margin: 0;
+}
+
+#clock { color: #ffffff; }
+#custom-audio { min-width: 0; }   /* "65%" / "muted" beside the ring; width from min-length */
+
+/* === THE PILL (2026-12-09, window-as-pill) ============================
+ * In the Pill look the WINDOW is the pill: bar-look.py gives the bar
+ * layer-shell margins (left/right = the gap to the screen sides, top/bottom
+ * = the float), and look.css paints `window#waybar` with these two colours
+ * and a full radius. The sections inside are spread evenly by expanding gap
+ * modules (image#gap-N), so spare room never piles up at the pill's ends.
+ * The colours are named here so the theme engine (which recolours only this
+ * file) still themes the pill; look.css refers to them by name.
+ */
+@define-color wb_ground rgba(18, 18, 18, 0.82);
+@define-color wb_hairline rgba(255, 255, 255, 0.08);
+
+/* === SECTIONS: spacing only ==========================================
+ * 20px between sections (10px margin each side). The 2px vertical margin
+ * insets the hover pill. #media and #pomo carry their spacing on their
+ * members instead, so an absent player / Pomodoro leaves no gap at all.
+ */
+#workspaces,
+#ai,
+#custom-todo,
+#system,
+#controls {
+  background: transparent;
+  border-radius: 12px;
+  padding: 0;
+  margin: 2px 10px;
+}
+#custom-phrase {
+  border-radius: 12px;
+  margin: 2px 0;
+}
+
+/* === ITEMS: one rule everywhere — 10px between items in a section; a ring's
+ * number 4px after it; an icon and its number share one label. A custom module is widget > box > label (Waybar
+ * 0.16 AIconLabel), a native one (backlight, network) widget > label. */
+#system > widget > *,
+#controls > widget > *,
+#ai > widget > *,
+#pomo > widget > * { padding: 0; margin: 0; }
+
+#system > widget > #image { padding-left: 10px; }
+#system > widget:first-child > #image { padding-left: 0; }
+#system > widget > box,
+#ai > widget > box { padding-left: 4px; }
+
+#controls > widget > box,
+#controls > widget > #network { padding: 0 0 0 10px; }
+#controls > widget:first-child > box,
+#controls > widget > #backlight { padding-left: 0; }   /* the brightness number, glued to its
+                                                           icon (custom/nightlight, 2026-12-10) */
+#system #custom-ram,
+#system #custom-fan,
+#system #custom-temp,
+#controls #custom-headset,
+#controls #custom-bt,
+#controls #custom-nightlight,
+#controls #custom-audio,
+#ai #custom-ai { padding: 0; }
+#custom-drawer { padding: 0 6px; }
+
+/* the tray (off the bar since 2026-12-09; Quick Settings will hold it) */
+#tray { padding: 0 2px; }
+#tray menu { font-family: "JetBrainsMono Nerd Font", monospace; }
+
+/* === MEDIA capsule ================================================
+ * Same ground as the other capsules (6% white, hairline, radius 9, 13px of
+ * inner edge padding, brighter on hover) — but it must LEAVE NO EMPTY PILL
+ * when nothing is playing.
+ *
+ * A Waybar group box never hides itself, even when every module inside it is
+ * hidden, so an empty #media used to draw a small pill. The fix is to give the
+ * group box no width of its own: no horizontal padding, and the hairline as an
+ * inset shadow rather than a border. With zero content it is then 0px wide and
+ * paints nothing; the 13px inner padding it used to supply is carried by the
+ * modules instead — and modules DO hide (mpris with no player, cava on
+ * empty output).
+ *
+ * Padding is 13px on the outer side of every member so the capsule looks
+ * identical in each state: player only, player + cava, and hovered.
+ */
+/* 2026-12-09, inside the one island: no ground of its own, and the
+   section spacing is carried by the members (6px margin + 4px padding on
+   the outer sides), so with no player the group is 0px wide and leaves no
+   gap. Its hover pill is the light one every section uses. */
+#media {
+  background: transparent;
+  border-radius: 10px;
+  padding: 0;
+  margin: 1px 0;
+}
+
+/* mpris leads the section (album art was removed 2026-09-04 — see the
+   MEDIA comment in config.jsonc) */
+#mpris              { padding: 0 8px 0 0; margin-left: 10px; }
+#custom-cava        { padding: 0; margin-right: 10px; color: #7dcfff; }  /* the cyan
+                      of ~/.config/cava/config's own gradient */
+
+/* === WORKSPACES (first section of the island) ====================== */
+#workspaces button {
+  all: initial;
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 14px;
+  padding: 0 6px;
+  margin: 2px 0;
+  border-radius: 9px;
+  color: #6b6b6b;
+}
+#workspaces button.active { color: #ffffff; }
+#workspaces button:hover  { color: #c8c8c8; }
+
+/* === HOVER — on things you can click (not the SYSTEM group) ======== */
+/* whole-section hovers: a light pill on the island ground */
+#media:hover,
+#ai:hover,
+#custom-todo:hover,
+#custom-phrase:hover,
+#pomo:hover { background: rgba(255, 255, 255, 0.08); }
+
+#clock:hover,
+#backlight:hover,
+#network:hover,
+#bluetooth:hover,
+#custom-audio:hover,
+#custom-nightlight:hover,
+#custom-drawer:hover,
+#custom-power:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+/* a hovered child lights up, not the whole section */
+#controls:hover { background: transparent; }
+
+/* === TODO / task capsule ========================================
+ * Neutral when nothing is selected; when a task is selected the capsule
+ * takes its deadline colour (text + a faint border tint — kept subtle so
+ * it reads as urgency, not decoration).
+ *   green  far (>= 3d)   ·  blue  upcoming (1-3d)
+ *   orange close (< 24h) ·  red   overdue
+ * (The baby-blue `.running` state for an assignment focus timer is gone with
+ * that timer, 2026-09-11 — timing is the Pomodoro capsule's job.)
+ */
+#custom-todo { color: #cfcfcf; }
+#custom-todo.deadline-green  { color: #22c55e; border-color: rgba(34,197,94,0.35); }
+#custom-todo.deadline-blue   { color: #7fb0ff; border-color: rgba(59,130,246,0.40); }
+#custom-todo.deadline-orange { color: #f5a623; border-color: rgba(245,166,35,0.45); }
+#custom-todo.deadline-red    { color: #ef4444; border-color: rgba(239,68,68,0.50); }
+
+/* === POMODORO capsule (2026-09-11) ================================
+ * custom/pomodoro, immediately BEFORE the SYSTEM capsule and outside it. Its
+ * own self-contained block (same ground / hairline / radius as every capsule)
+ * so that no shared selector list — and so nothing about #system — changed to
+ * add it.
+ *
+ * Margins: #system keeps its own `margin-left: 6px` (the gap after the empty
+ * bar space). The pomodoro capsule takes over that 6px on ITS left and has no
+ * right margin, so while it is shown it leads the group the way SYSTEM did,
+ * and while it is hidden SYSTEM sits exactly where it always has.
+ *
+ * A standalone custom module rather than a group on purpose: Waybar hides a
+ * custom module whose text is empty, ground and border included, so while no
+ * Pomodoro is active the capsule simply is not there. (A group box never
+ * hides itself — see the MEDIA block below.)
+ *
+ * Colour = phase, same as the Tasks window's timer strip (taskbar/style.css):
+ *   coral work  ·  green short break  ·  cyan long break  ·  grey paused
+ * Coral rather than the palette red, which means "overdue" on this bar.
+ */
+/* 2026-12-09: #pomo = ring + text, built like #media: no width of its own,
+ * the section spacing carried by its members, so with no Pomodoro both hide
+ * and the group leaves no gap in the island. The phase colour now shows in the ring and the text;
+ * the border-color tints below no longer draw (the text has no border). */
+#pomo {
+  background: transparent;
+  border-radius: 10px;
+  padding: 0;
+  margin: 1px 0;
+  transition: background-color 150ms ease;
+}
+#custom-pomodoro {
+  background: transparent;
+  padding: 0 0 0 4px;
+  margin: 0 10px 0 0;
+  color: #e6e6e6;
+  transition: color 150ms ease;
+}
+#custom-pomodoro.work   { color: #f7768e; border-color: rgba(247, 118, 142, 0.40); }
+#custom-pomodoro.short  { color: #9ece6a; border-color: rgba(158, 206, 106, 0.40); }
+#custom-pomodoro.long   { color: #7dcfff; border-color: rgba(125, 207, 255, 0.40); }
+
+/* Break cycle (2026-09-12): a running break alternates `☕ 04:32` (.rest, 5 s)
+ * and the focus streak `🔥 5 days` (.streak, 2 s, amber). Each frame fades its
+ * TEXT in -- colour only, so the capsule ground stays put and nothing about
+ * the bar's geometry is animated (see MOTION below). The two frames use
+ * different keyframe names, so the animation restarts on every swap. */
+@keyframes pomo-in-short  { from { color: rgba(158, 206, 106, 0.0); } to { color: #9ece6a; } }
+@keyframes pomo-in-long   { from { color: rgba(125, 207, 255, 0.0); } to { color: #7dcfff; } }
+@keyframes pomo-in-streak { from { color: rgba(245, 166, 35, 0.0); }  to { color: #f5a623; } }
+#custom-pomodoro.short.rest { animation: pomo-in-short 280ms ease-out; }
+#custom-pomodoro.long.rest  { animation: pomo-in-long 280ms ease-out; }
+#custom-pomodoro.streak {
+  color: #f5a623;
+  border-color: rgba(245, 166, 35, 0.45);
+  animation: pomo-in-streak 280ms ease-out;
+}
+#custom-pomodoro.paused { color: #8b8b8b; border-color: rgba(255, 255, 255, 0.07); }
+
+/* === STATE COLOURS ============================================== */
+#custom-fan.warning     { color: #f5a623; }
+#custom-ram.warning     { color: #f5a623; }
+#custom-temp.warning    { color: #f5a623; }
+#custom-temp.critical   { color: #ef4444; }
+#custom-audio.muted     { color: #8b8b8b; }
+#network.disconnected   { color: #ef4444; }
+#bluetooth.disabled,
+#bluetooth.off          { color: #8b8b8b; }
+#custom-drawer.attention { color: #f5a623; }
+#custom-ai              { color: #d97757; }   /* Claude colour, as its ring */
+#system #custom-ram,
+#system #custom-fan,
+#system #custom-temp    { color: #8cc8ff; }   /* system light blue, as the rings (2026-12-10) */
+#system #custom-ram.warning,
+#system #custom-fan.warning,
+#system #custom-temp.warning { color: #f5a623; }
+#system #custom-ram.critical,
+#system #custom-fan.critical,
+#system #custom-temp.critical { color: #ef4444; }   /* same SEV_* table as the rings (2026-12-09) */
+#custom-ai.warning      { color: #f5a623; }
+#custom-ai.critical     { color: #ef4444; }
+#custom-ai.stale,
+#custom-ai.error        { color: #8b8b8b; }
+#mpris.paused           { color: #b6b6b6; }
+#custom-headset.warning { color: #f5a623; }
+#custom-bt.off          { color: #8b8b8b; }
+#custom-bt.warning      { color: #f5a623; }
+#custom-bt.critical     { color: #ef4444; }
+#custom-headset.critical { color: #ef4444; }
+/* night light = the brightness icon (2026-12-10): an amber moon while the screen is warmed;
+   off it is the plain brightness glyph in the normal text colour, like the other controls */
+#custom-nightlight.on   { color: #f5a623; }
+/* Quick Settings (the Arch logo, 2026-12-09): always sky blue (the card's accent); a small
+   amber dot at the capsule's top-right corner while the system wants something (updates, a
+   failed unit, low disk); dim blue during Do not disturb. Geometry and the grey capsule are in
+   the generated look.css; these rules use `window#waybar` to outrank it. The dot is a
+   background-image over the grey ground, so the logo's width never changes. */
+window#waybar #custom-qs        { color: #7dcfff; }
+window#waybar #custom-qs.dnd    { color: alpha(#7dcfff, 0.45); }
+window#waybar #custom-qs:hover  { color: #b4e3ff; background-color: alpha(#7dcfff, 0.22); }
+window#waybar #custom-qs.attention {
+  /* inside the round capsule (radius 13 at Medium): at 86 % / 19 % the dot sat ON the rim and the
+     rounded corner clipped it; at 76 % / 27 % it touched the logo's slope. Here it sits in the
+     free upper-right corner, its edge just inside the rim, ~5 px clear of the logo. */
+  background-image: radial-gradient(circle at 79% 23%, #f5a623 0px, #f5a623 1.8px,
+                                    alpha(#f5a623, 0) 2.6px);
+}
+
+/* CONTEXTUAL PILLS — these modules are absent unless something is wrong, and
+   say everything in colour, per the bar's visual language. custom/mic and
+   privacy get a small island of their own (2026-12-09: bare icons would float
+   unreadably on the wallpaper now the bar has no strip); custom/alerts lives in
+   the drawer capsule beside the tray (2026-09-04) and borrows its ground. */
+#custom-alerts.warning  { color: #f5a623; }
+#custom-alerts.critical { color: #ef4444; }
+/* the mic module only EXISTS while something is recording, so its presence is
+   the "you are being listened to" signal; the colour distinguishes the case
+   worth shouting about — muted while an app is capturing */
+#custom-mic.live        { color: #e6e6e6; }
+#custom-mic.muted       { color: #ef4444; }
+/* inside the island (2026-12-09): bare, a little air before them */
+#privacy,
+#custom-mic { padding: 0 4px; margin-left: 2px; }
+
+.hidden { opacity: 0; }
+
+/* === CENTRE — motivational-phrase rotation (replaces #clock) ======
+ * One centred module (scripts/phrase.sh): the time — same white, same spot as
+ * the old clock — for one slot in three and whenever the pointer is over the
+ * centre; a quote (italic, a rotating tasteful colour) for the other two.
+ * min-length/justify in config keep it the same fixed centred width as the
+ * old clock, so nothing else on the bar moves.
+ */
+#custom-phrase {                  /* radius/margin: the section rule */
+  color: #ffffff;                 /* .time — matches the old #clock */
+  padding: 0 18px;
+}
+#custom-phrase.show { font-style: italic; }     /* a quote, not the time */
+#custom-phrase.q0 { color: #9ece6a; }   /* green  */
+#custom-phrase.q1 { color: #7dcfff; }   /* cyan   */
+#custom-phrase.q2 { color: #bb9af7; }   /* violet */
+#custom-phrase.q3 { color: #e0af68; }   /* amber  */
+#custom-phrase.q4 { color: #f7768e; }   /* rose   */
+#custom-phrase.q5 { color: #b4c6e7; }   /* slate  */
+
+/* === TOOLTIP =================================================== */
+tooltip {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  background: rgba(18, 18, 18, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+}
+tooltip label { padding: 10px 14px; color: #e6e6e6; }
+
+/* === MOTION (2026-09-04) =========================================
+ * Colour and background only. Nothing here changes the bar at rest — it only
+ * softens the transitions between states that already existed.
+ *
+ * DO NOT transition width / min-width / padding / margin. The centre phrase
+ * module resizes itself constantly and cava streams a new label every frame;
+ * animating geometry on this bar reintroduces the documented resize-flicker
+ * feedback loop.
+ */
+#ai,
+#custom-todo,
+#system,
+#controls,
+#media,
+#pomo,
+#custom-ai,
+#backlight,
+#network,
+#bluetooth,
+#custom-audio,
+#custom-headset,
+#custom-bt,
+#custom-nightlight,
+#custom-drawer,
+#custom-phrase,
+#custom-power,
+#custom-alerts,
+#custom-mic {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+/* === ACTIVE WORKSPACE ACCENT ====================================
+ * Inside the workspaces island the active workspace is a lit pill (2026-12-09;
+ * it was a 2px edge rule while the bar was a flat strip). Colour and
+ * background only, so switching never nudges the layout.
+ */
+#workspaces button {
+  transition: color 150ms ease, background-color 150ms ease;
+}
+#workspaces button.active { background: rgba(255, 255, 255, 0.12); }
+
+/* === RINGS (2026-12-09) ==========================================
+ * image#ring-* modules (scripts/ring.sh draws them); spacing is the ITEMS
+ * rule above. An empty ring (no Pomodoro) has no padding, so no gap.
+ */
+#image { padding: 0; margin: 0; }
+#image.empty { padding: 0; margin: 0; min-width: 0; }
+#pomo > widget > #image { margin-left: 10px; }
+#pomo > widget > #image.empty { margin: 0; }   /* no Pomodoro: no gap */
+
+/* === LOOK: ISLANDS (Settings > Waybar) ===========================
+ * Every section is its own floating island; the wallpaper shows between them.
+ * Same ground and hairline as the pill. #media / #pomo use the inset-shadow
+ * hairline so an absent player / Pomodoro draws nothing.
+ */
+#isl-l #workspaces,
+#isl-l #ai,
+#isl-l #system,
+#isl-r #controls,
+#isl-c #custom-phrase {
+  background: rgba(18, 18, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+#isl-l #media,
+#isl-l #pomo,
+#isl-r #media,
+#isl-r #pomo {
+  background: rgba(18, 18, 18, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+/* hovering an island lifts its ground (opaque: a translucent white would
+   let the blurred wallpaper through) */
+#isl-l #ai:hover,
+#isl-l #media:hover,
+#isl-r #media:hover,
+#isl-l #pomo:hover,
+#isl-c #custom-phrase:hover { background: rgba(44, 44, 44, 0.9); }
+
+/* === LOOK: CLASSIC BAR (Settings > Waybar) =========================
+ * The original 2026-08-30 bar: one full-width strip along the screen edge
+ * with a hairline on its inner side, sections on faint capsule grounds, the
+ * content at the far left / right (image#strip-l / -r fill the middle).
+ */
+#bar-l,
+#bar-c,
+#bar-r,
+#image.strip-l,
+#image.strip-r { background: rgba(18, 18, 18, 0.9); }
+window#waybar.bottom #bar-l,
+window#waybar.bottom #bar-c,
+window#waybar.bottom #bar-r,
+window#waybar.bottom #image.strip-l,
+window#waybar.bottom #image.strip-r { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+window#waybar.top #bar-l,
+window#waybar.top #bar-c,
+window#waybar.top #bar-r,
+window#waybar.top #image.strip-l,
+window#waybar.top #image.strip-r { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+#bar-l #workspaces,
+#bar-l #ai,
+#bar-l #system,
+#bar-r #controls { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.07); }
+#bar-l #media,
+#bar-l #pomo,
+#bar-r #media,
+#bar-r #pomo {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+#bar-l #ai:hover,
+#bar-l #media:hover,
+#bar-r #media:hover,
+#bar-l #pomo:hover,
+#bar-c #custom-phrase:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* === FX (managed by Settings > Looks; empty region = no theme fx) === */
+/* >>> looks-fx */
+/* <<< looks-fx */
